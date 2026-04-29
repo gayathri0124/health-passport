@@ -1,11 +1,56 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
   provider = "sqlite"
-  url      = env("DATABASE_URL")
+}
+
+model Patient {
+  id                 String        @id @default(cuid())
+  name               String
+  dateOfBirth        DateTime
+  nationality        String
+  bloodType          String
+  languagePreference String        @default("en")
+  pinHash            String
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  records     HealthRecord[]
+  shareTokens ShareToken[]
+}
+
+model HealthRecord {
+  id           String    @id @default(cuid())
+  patientId    String
+  type         String    // "allergy" | "medication" | "condition" | "vaccination" | "visit"
+  title        String
+  description  String
+  severity     String?   // "mild" | "moderate" | "severe" | "life-threatening"
+  dosage       String?
+  frequency    String?
+  vaccineName  String?
+  vaccineDate  DateTime?
+  batchNumber  String?
+  boosterDue   DateTime?
+  recordedBy   String?
+  dateRecorded DateTime
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+}
+
+model ShareToken {
+  id         String    @id @default(cuid())
+  patientId  String
+  token      String    @unique
+  expiresAt  DateTime
+  maxViews   Int       @default(10)
+  viewCount  Int       @default(0)
+  createdAt  DateTime  @default(now())
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
 }
