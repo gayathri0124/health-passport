@@ -15,17 +15,22 @@ export async function GET(req: NextRequest, { params }: { params: { token: strin
     return NextResponse.json({ error: "This link has expired" }, { status: 410 });
   }
 
-  if (shareToken.viewCount >= shareToken.maxViews) {
-    return NextResponse.json({ error: "This link has reached its maximum number of views" }, { status: 410 });
-  }
-
-  // Increment view count
-  await prisma.shareToken.update({
-    where: { token: params.token },
+  // Atomic increment — only update if under the limit
+  const updated = await prisma.shareToken.updateMany({
+    where: {
+      token: params.token,
+      viewCount: { lt: shareToken.maxViews },
+    },
     data: { viewCount: { increment: 1 } },
   });
 
-  const targetLang = (req.nextUrl.searchParams.get("lang") as Language) ?? "en";
+  if (updated.count === 0) {
+    return NextResponse.json({ error: "This link has reached its maximum number of views" }, { status: 410 });
+  }
+
+  const VALID_LANGS: Language[] = ["en", "ar", "fr", "es", "uk", "sw"];
+  const rawLang = req.nextUrl.searchParams.get("lang");
+  const targetLang: Language = VALID_LANGS.includes(rawLang as Language) ? (rawLang as Language) : "en";
 
   const records = await prisma.healthRecord.findMany({
     where: { patientId: shareToken.patientId, isActive: true },

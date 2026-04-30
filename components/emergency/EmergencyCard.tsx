@@ -2,6 +2,7 @@
 
 import { useRef } from "react";
 import { Button } from "@/components/ui/button";
+import { calculateAge } from "@/lib/utils";
 
 interface EmergencyCardProps {
   patient: {
@@ -40,9 +41,7 @@ export function EmergencyCard({
     link.click();
   };
 
-  const ageYears = Math.floor(
-    (Date.now() - new Date(patient.dateOfBirth).getTime()) / (365.25 * 24 * 60 * 60 * 1000)
-  );
+  const ageYears = calculateAge(patient.dateOfBirth);
 
   return (
     <div className="space-y-3">

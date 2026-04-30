@@ -13,11 +13,16 @@ export default async function DashboardPage() {
   const patient = await prisma.patient.findUnique({ where: { id: session.patientId } });
   if (!patient) redirect("/login");
 
-  const records = await prisma.healthRecord.findMany({
-    where: { patientId: session.patientId, isActive: true },
-    orderBy: { dateRecorded: "desc" },
-    take: 5,
-  });
+  const [records, totalRecords] = await Promise.all([
+    prisma.healthRecord.findMany({
+      where: { patientId: session.patientId, isActive: true },
+      orderBy: { dateRecorded: "desc" },
+      take: 5,
+    }),
+    prisma.healthRecord.count({
+      where: { patientId: session.patientId, isActive: true },
+    }),
+  ]);
 
   const allergies = records.filter((r) => r.type === "allergy");
   const lifeThreatening = allergies.filter((a) => a.severity === "life-threatening");
@@ -35,7 +40,7 @@ export default async function DashboardPage() {
           </div>
           <div className="bg-blue-800 rounded-xl px-4 py-2 text-center">
             <p className="text-blue-300 text-xs uppercase font-bold">Records</p>
-            <p className="text-2xl font-black">{records.length}</p>
+            <p className="text-2xl font-black">{totalRecords}</p>
           </div>
           {lifeThreatening.length > 0 && (
             <div className="bg-red-600 rounded-xl px-4 py-2 text-center">
