@@ -1,9 +1,20 @@
-export type RecordType = "allergy" | "medication" | "condition" | "vaccination" | "visit";
+export type RecordType =
+  | "allergy"
+  | "medication"
+  | "condition"
+  | "symptom"
+  | "vaccination"
+  | "visit";
 export type Severity = "mild" | "moderate" | "severe" | "life-threatening";
 export type Language = "en" | "ar" | "fr" | "es" | "uk" | "sw";
 
+export type ProviderRole = "ORG_ADMIN" | "STAFF" | "EMERGENCY";
+
 export interface SessionPayload {
-  patientId: string;
+  patientId?: string;
+  providerId?: string;
+  organizationId?: string;
+  role?: ProviderRole;
   name: string;
   iat: number;
   exp: number;

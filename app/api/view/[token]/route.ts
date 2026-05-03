@@ -1,15 +1,34 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { translateMedicalRecord, translateEmergencyLabels } from "@/lib/translate";
+import { loadActiveRecordsTranslated } from "@/lib/patientRecordsTranslated";
+import { translateEmergencyLabels } from "@/lib/translate";
 import type { Language } from "@/types";
 
+import { getSession } from "@/lib/auth";
+
 export async function GET(req: NextRequest, { params }: { params: { token: string } }) {
+  const session = await getSession();
+  
   const shareToken = await prisma.shareToken.findUnique({
     where: { token: params.token },
     include: { patient: true },
   });
 
   if (!shareToken) return NextResponse.json({ error: "Invalid or expired link" }, { status: 404 });
+
+  // If provider is accessing, check for active consent session
+  let hasConsent = false;
+  if (session?.providerId) {
+    const accessSession = await prisma.accessSession.findFirst({
+      where: {
+        token: params.token,
+        providerId: session.providerId,
+        status: "ACTIVE",
+        expiresAt: { gt: new Date() },
+      }
+    });
+    hasConsent = !!accessSession;
+  }
 
   if (new Date() > shareToken.expiresAt) {
     return NextResponse.json({ error: "This link has expired" }, { status: 410 });
@@ -32,21 +51,7 @@ export async function GET(req: NextRequest, { params }: { params: { token: strin
   const rawLang = req.nextUrl.searchParams.get("lang");
   const targetLang: Language = VALID_LANGS.includes(rawLang as Language) ? (rawLang as Language) : "en";
 
-  const records = await prisma.healthRecord.findMany({
-    where: { patientId: shareToken.patientId, isActive: true },
-    orderBy: { dateRecorded: "desc" },
-  });
-
-  // Translate records concurrently
-  const translatedRecords = await Promise.all(
-    records.map(async (record) => {
-      const translated = await translateMedicalRecord(
-        { title: record.title, description: record.description },
-        targetLang
-      );
-      return { ...record, title: translated.title, description: translated.description };
-    })
-  );
+  const translatedRecords = await loadActiveRecordsTranslated(shareToken.patientId, targetLang);
 
   const emergencyLabels = await translateEmergencyLabels(targetLang);
 
@@ -64,5 +69,7 @@ export async function GET(req: NextRequest, { params }: { params: { token: strin
       viewCount: shareToken.viewCount + 1,
       maxViews: shareToken.maxViews,
     },
+    hasConsent,
+    sessionRole: session?.role || null,
   });
 }

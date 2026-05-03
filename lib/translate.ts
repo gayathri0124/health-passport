@@ -1,7 +1,5 @@
-import Anthropic from "@anthropic-ai/sdk";
+import { aiClient, AI_TEXT_MODEL } from "@/lib/ai";
 import type { Language } from "@/types";
-
-const client = new Anthropic();
 
 const LANGUAGE_NAMES: Record<Language, string> = {
   en: "English",
@@ -20,8 +18,8 @@ export async function translateMedicalRecord(
 
   const langName = LANGUAGE_NAMES[targetLang];
 
-  const message = await client.messages.create({
-    model: "claude-haiku-4-5-20251001",
+  const response = await aiClient.chat.completions.create({
+    model: AI_TEXT_MODEL,
     max_tokens: 512,
     messages: [
       {
@@ -34,11 +32,10 @@ Description: ${fields.description}`,
     ],
   });
 
-  const content = message.content[0];
-  if (content.type !== "text") return fields;
+  const text = response.choices[0]?.message?.content ?? "";
 
   try {
-    const jsonMatch = content.text.match(/\{[\s\S]*\}/);
+    const jsonMatch = text.match(/\{[\s\S]*\}/);
     if (!jsonMatch) return fields;
     const parsed = JSON.parse(jsonMatch[0]);
     return {
@@ -53,19 +50,19 @@ Description: ${fields.description}`,
 export async function translateEmergencyLabels(
   targetLang: Language
 ): Promise<{ doNotGive: string; criticalAllergy: string; bloodType: string; currentMedications: string }> {
-  if (targetLang === "en") {
-    return {
-      doNotGive: "DO NOT GIVE",
-      criticalAllergy: "CRITICAL ALLERGY",
-      bloodType: "BLOOD TYPE",
-      currentMedications: "CURRENT MEDICATIONS",
-    };
-  }
+  const fallback = {
+    doNotGive: "DO NOT GIVE",
+    criticalAllergy: "CRITICAL ALLERGY",
+    bloodType: "BLOOD TYPE",
+    currentMedications: "CURRENT MEDICATIONS",
+  };
+
+  if (targetLang === "en") return fallback;
 
   const langName = LANGUAGE_NAMES[targetLang];
 
-  const message = await client.messages.create({
-    model: "claude-haiku-4-5-20251001",
+  const response = await aiClient.chat.completions.create({
+    model: AI_TEXT_MODEL,
     max_tokens: 256,
     messages: [
       {
@@ -77,16 +74,13 @@ export async function translateEmergencyLabels(
     ],
   });
 
-  const content = message.content[0];
-  if (content.type !== "text") {
-    return { doNotGive: "DO NOT GIVE", criticalAllergy: "CRITICAL ALLERGY", bloodType: "BLOOD TYPE", currentMedications: "CURRENT MEDICATIONS" };
-  }
+  const text = response.choices[0]?.message?.content ?? "";
 
   try {
-    const jsonMatch = content.text.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) throw new Error("no json");
-    return JSON.parse(jsonMatch[0]);
+    const jsonMatch = text.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) return fallback;
+    return { ...fallback, ...JSON.parse(jsonMatch[0]) };
   } catch {
-    return { doNotGive: "DO NOT GIVE", criticalAllergy: "CRITICAL ALLERGY", bloodType: "BLOOD TYPE", currentMedications: "CURRENT MEDICATIONS" };
+    return fallback;
   }
 }

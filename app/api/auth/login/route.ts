@@ -22,8 +22,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid ID or PIN" }, { status: 401 });
   }
 
-  const token = await createSession(patient.id, patient.name);
-  setSessionCookie(token);
+  const token = await createSession({ patientId: patient.id, name: patient.name });
+  
+  const response = NextResponse.json({ patientId: patient.id, name: patient.name });
+  
+  response.cookies.set("hp_session", token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    maxAge: 60 * 60 * 24 * 30,
+    path: "/",
+  });
 
-  return NextResponse.json({ patientId: patient.id, name: patient.name });
+  return response;
 }

@@ -1,6 +1,16 @@
-import { EmergencyCard } from "@/components/emergency/EmergencyCard";
-import { formatDate, getRecordTypeIcon, getRecordTypeLabel, getSeverityColor } from "@/lib/utils";
+import { Suspense } from "react";
+import { cookies } from "next/headers";
+import { ProviderPortal, type ProviderViewRecordJson } from "@/components/view/ProviderPortal";
 import type { Language } from "@/types";
+
+function ProviderLoading() {
+  return (
+    <div className="min-h-screen bg-gradient-to-b from-slate-100 to-white flex flex-col items-center justify-center px-6 gap-4">
+      <div className="h-10 w-10 rounded-full border-2 border-teal-200 border-t-teal-600 animate-spin" />
+      <p className="text-sm text-slate-500 font-medium">Loading shared passport…</p>
+    </div>
+  );
+}
 
 export default async function ProviderViewPage({
   params,
@@ -9,126 +19,68 @@ export default async function ProviderViewPage({
   params: { token: string };
   searchParams: { lang?: string };
 }) {
-  const targetLang = (searchParams.lang as Language) ?? "en";
+  const VALID: Language[] = ["en", "ar", "fr", "es", "uk", "sw"];
+  const raw = searchParams.lang;
+  const targetLang = VALID.includes(raw as Language) ? (raw as Language) : "en";
 
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-  const res = await fetch(
-    `${baseUrl}/api/view/${params.token}?lang=${targetLang}`,
-    { cache: "no-store" }
-  );
+  const res = await fetch(`${baseUrl}/api/view/${params.token}?lang=${targetLang}`, { 
+    cache: "no-store",
+    headers: {
+      Cookie: cookies().toString()
+    }
+  });
 
   if (!res.ok) {
-    const data = await res.json();
+    let message = "This link is unavailable or has expired.";
+    try {
+      const data = await res.json();
+      message = data.error ?? message;
+    } catch {
+      /* ignore */
+    }
     return (
-      <main className="min-h-screen flex flex-col items-center justify-center px-6 text-center">
-        <div className="text-6xl mb-4">⚠️</div>
-        <h1 className="text-xl font-black text-gray-900">Link Unavailable</h1>
-        <p className="text-gray-500 mt-2 text-sm">{data.error}</p>
+      <main className="min-h-screen bg-gradient-to-b from-slate-50 to-white flex flex-col items-center justify-center px-6 text-center">
+        <div className="w-14 h-14 rounded-2xl bg-red-50 border border-red-100 flex items-center justify-center mx-auto mb-5">
+          <svg className="w-7 h-7 text-red-500" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"
+            />
+          </svg>
+        </div>
+        <h1 className="text-lg font-semibold text-slate-900 tracking-tight">Link unavailable</h1>
+        <p className="text-slate-500 text-sm mt-1.5 max-w-xs">{message}</p>
       </main>
     );
   }
 
-  const { patient, records, emergencyLabels, shareToken } = await res.json();
+  const { patient, records, emergencyLabels, shareToken, hasConsent, sessionRole } = await res.json();
 
-  const byType: Record<string, typeof records> = {};
-  for (const r of records) {
-    if (!byType[r.type]) byType[r.type] = [];
-    byType[r.type].push(r);
-  }
+  const viewsLeft = shareToken.maxViews - shareToken.viewCount;
 
-  const criticalAllergies = (byType["allergy"] ?? []).filter(
-    (a: { severity: string }) => a.severity === "life-threatening" || a.severity === "severe"
-  );
-
-  const criticalMedications = (byType["medication"] ?? []).map((m: { title: string; dosage?: string; frequency?: string }) => ({
-    title: m.title,
-    dosage: m.dosage,
-    frequency: m.frequency,
+  const normalizedRecords = (records as ProviderViewRecordJson[]).map((r) => ({
+    ...r,
+    dateRecorded: typeof r.dateRecorded === "string" ? r.dateRecorded : String(r.dateRecorded),
+    boosterDue: r.boosterDue ?? null,
   }));
 
   return (
-    <main className="min-h-screen pb-10 bg-gray-50">
-      {/* Provider header */}
-      <div className="bg-blue-900 text-white px-6 py-5">
-        <p className="text-blue-300 text-xs uppercase font-bold tracking-widest">
-          Health Passport — Provider View
-        </p>
-        <h1 className="text-2xl font-black mt-1">{patient.name}</h1>
-        <p className="text-blue-300 text-sm mt-1">
-          {patient.nationality} • DOB: {formatDate(patient.dateOfBirth)}
-        </p>
-        <p className="text-xs text-blue-400 mt-2">
-          {shareToken.maxViews - shareToken.viewCount} views remaining • Expires {formatDate(shareToken.expiresAt)}
-        </p>
-      </div>
-
-      <div className="px-4 py-6 space-y-6">
-        {/* Emergency card always first */}
-        <EmergencyCard
-          patient={{ ...patient, dateOfBirth: patient.dateOfBirth }}
-          criticalAllergies={criticalAllergies}
-          criticalMedications={criticalMedications}
-          emergencyLabels={emergencyLabels}
-          showDownload={false}
-        />
-
-        {/* All record sections */}
-        {["allergy", "medication", "condition", "vaccination", "visit"].map((type) => {
-          const typeRecords = byType[type];
-          if (!typeRecords || typeRecords.length === 0) return null;
-          return (
-            <section key={type}>
-              <h2 className="text-sm font-black uppercase tracking-widest text-gray-500 mb-3">
-                {getRecordTypeIcon(type)} {getRecordTypeLabel(type)}s
-              </h2>
-              <div className="space-y-3">
-                {typeRecords.map((r: {
-                  id: string;
-                  title: string;
-                  severity?: string;
-                  description: string;
-                  dosage?: string;
-                  frequency?: string;
-                  batchNumber?: string;
-                  dateRecorded: string;
-                  recordedBy?: string;
-                }) => (
-                  <div key={r.id} className="bg-white border border-gray-200 rounded-xl p-4 space-y-2">
-                    <div className="flex items-start justify-between gap-2 flex-wrap">
-                      <span className="font-bold text-gray-900">{r.title}</span>
-                      {r.severity && (
-                        <span className={`text-xs font-bold px-2 py-0.5 rounded-full border ${getSeverityColor(r.severity)}`}>
-                          {r.severity}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-sm text-gray-600">{r.description}</p>
-                    {(r.dosage || r.frequency) && (
-                      <p className="text-sm font-semibold text-blue-700">
-                        {r.dosage}{r.frequency ? ` — ${r.frequency}` : ""}
-                      </p>
-                    )}
-                    {r.batchNumber && (
-                      <p className="text-xs text-gray-400 font-mono">Batch: {r.batchNumber}</p>
-                    )}
-                    <p className="text-xs text-gray-400">
-                      {formatDate(r.dateRecorded)}
-                      {r.recordedBy ? ` • ${r.recordedBy}` : ""}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </section>
-          );
-        })}
-
-        <div className="bg-gray-100 rounded-xl p-4 text-center">
-          <p className="text-xs text-gray-400">
-            Records shared voluntarily via Health Passport.
-            <br />Patient owns this data. healthpassport.app
-          </p>
-        </div>
-      </div>
-    </main>
+    <Suspense fallback={<ProviderLoading />}>
+      <ProviderPortal
+        token={params.token}
+        initialDisplayLang={targetLang}
+        patient={patient}
+        initialRecords={normalizedRecords}
+        initialEmergencyLabels={emergencyLabels}
+        shareMeta={{
+          viewsLeft,
+          expiresAt: typeof shareToken.expiresAt === "string" ? shareToken.expiresAt : String(shareToken.expiresAt),
+        }}
+        hasConsent={hasConsent}
+        sessionRole={sessionRole}
+      />
+    </Suspense>
   );
 }

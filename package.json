@@ -12,7 +12,6 @@
     "seed": "ts-node --compiler-options '{\"module\":\"CommonJS\"}' prisma/seed.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.91.1",
     "@base-ui/react": "^1.4.1",
     "@libsql/client": "^0.17.3",
     "@prisma/adapter-libsql": "^7.8.0",
@@ -25,6 +24,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "date-fns": "^4.1.0",
+    "groq-sdk": "^1.1.2",
     "html2canvas": "^1.4.1",
     "jose": "^6.2.3",
     "lucide-react": "^1.14.0",

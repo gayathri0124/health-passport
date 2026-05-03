@@ -31,7 +31,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body className={`${geistSans.variable} ${geistMono.variable} antialiased bg-gray-50 max-w-md mx-auto`}>
+      <body className={`${geistSans.variable} ${geistMono.variable} antialiased bg-gray-50`}>
         {children}
       </body>
     </html>

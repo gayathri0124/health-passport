@@ -6,8 +6,12 @@ const secret = new TextEncoder().encode(
   process.env.JWT_SECRET ?? "dev-secret-change-in-production"
 );
 
-export async function createSession(patientId: string, name: string): Promise<string> {
-  return new SignJWT({ patientId, name })
+import { ProviderRole } from "@/types";
+
+export async function createSession(
+  payload: { patientId?: string; providerId?: string; organizationId?: string; role?: ProviderRole; name: string }
+): Promise<string> {
+  return new SignJWT(payload)
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("30d")
@@ -19,16 +23,19 @@ export async function getSession(): Promise<SessionPayload | null> {
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, secret);
-    return payload as unknown as SessionPayload;
+    const session = payload as unknown as SessionPayload;
+    // Basic verification check for providers if needed
+    return session;
   } catch {
     return null;
   }
 }
 
 export function setSessionCookie(token: string): void {
+  const isProd = process.env.NODE_ENV === "production";
   cookies().set("hp_session", token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: isProd,
     sameSite: "lax",
     maxAge: 60 * 60 * 24 * 30, // 30 days
     path: "/",

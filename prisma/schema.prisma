@@ -14,17 +14,51 @@ model Patient {
   bloodType          String
   languagePreference String        @default("en")
   pinHash            String
+  unhcrNumber        String?       @unique // UNHCR case number for deduplication (e.g. "100-23C00001")
   createdAt          DateTime      @default(now())
   updatedAt          DateTime      @updatedAt
 
   records     HealthRecord[]
   shareTokens ShareToken[]
+  accessSessions AccessSession[]
+}
+
+model Organization {
+  id          String    @id @default(cuid())
+  name        String
+  type        String    // "NGO" | "HOSPITAL" | "CLINIC" | "CAMP"
+  isVerified  Boolean   @default(false)
+  verifiedAt  DateTime?
+  address     String?
+  country     String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  staff       Provider[]
+  records     HealthRecord[]
+}
+
+model Provider {
+  id             String    @id @default(cuid())
+  name           String
+  email          String    @unique
+  passwordHash   String
+  organizationId String
+  role           String    @default("STAFF") // "ORG_ADMIN" | "STAFF"
+  idNumber       String?   // Professional ID / license
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  signedRecords  HealthRecord[] @relation("SignedBy")
+  verifiedRecords HealthRecord[] @relation("VerifiedBy")
+  accessSessions AccessSession[]
 }
 
 model HealthRecord {
   id           String    @id @default(cuid())
   patientId    String
-  type         String    // "allergy" | "medication" | "condition" | "vaccination" | "visit"
+  type         String    // "allergy" | "medication" | "condition" | "symptom" | "vaccination" | "visit"
   title        String
   description  String
   severity     String?   // "mild" | "moderate" | "severe" | "life-threatening"
@@ -34,13 +68,28 @@ model HealthRecord {
   vaccineDate  DateTime?
   batchNumber  String?
   boosterDue   DateTime?
-  recordedBy   String?
+  
+  // Signature info
+  recordedBy     String?   // Doctor Name
+  providerId     String?   // Link to individual provider
+  organizationId String?   // Link to organization
+  
   dateRecorded DateTime
   isActive     Boolean   @default(true)
+  
+  // Provenance
+  source            String    @default("self_reported") // "provider" | "self_reported" | "document_upload"
+  confidence        String    @default("unverified")    // "verified" | "unverified" | "ai_extracted"
+  verifiedAt        DateTime? // set when a doctor confirms a self-reported record
+  verifiedByProviderId String? // link to provider who verified it
+
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
-  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  patient      Patient       @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  provider     Provider?     @relation("SignedBy", fields: [providerId], references: [id])
+  verifiedByProvider Provider? @relation("VerifiedBy", fields: [verifiedByProviderId], references: [id])
+  organization Organization? @relation(fields: [organizationId], references: [id])
 }
 
 model ShareToken {
@@ -53,4 +102,17 @@ model ShareToken {
   createdAt  DateTime  @default(now())
 
   patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+}
+
+model AccessSession {
+  id         String    @id @default(cuid())
+  patientId  String
+  providerId String
+  token      String    @unique
+  expiresAt  DateTime
+  status     String    @default("PENDING") // "PENDING" | "ACTIVE" | "EXPIRED" | "REVOKED"
+  createdAt  DateTime  @default(now())
+
+  patient  Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  provider Provider @relation(fields: [providerId], references: [id], onDelete: Cascade)
 }
